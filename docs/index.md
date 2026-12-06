@@ -9,6 +9,7 @@ Installation, configuration, public APIs and troubleshooting.
    :maxdepth: 1
    :caption: User guide and reference
 
+   oauth
    release-0.7.2
    release-0.7.1
    release-0.7.0

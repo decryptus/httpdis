@@ -105,10 +105,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install '.[auth]' "sonicprobe==0.3.66" "dwho==0.3.61" mock
+      - run: python -m pip install '.[auth,oauth]' "sonicprobe==0.3.66" "dwho==0.3.61" mock
       - name: Test the installed package outside the checkout
         env:
           HTTPDIS_REQUIRE_ARGON2: '1'
+          HTTPDIS_REQUIRE_OAUTH: '1'
         run: |
           cd "$(mktemp -d)"
           python "$GITHUB_WORKSPACE/.github/scripts/check-test-collection.py" --runner unittest "$GITHUB_WORKSPACE/tests"
