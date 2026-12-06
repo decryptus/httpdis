@@ -357,6 +357,12 @@ are implemented and tested together. Configure cross-origin API access separatel
 
 ## Local authentication backend (development, optional)
 
+An optional [OAuth provider](docs/oauth.md) is also available in development as
+`httpdis.oauth` (`httpdis[oauth]`, Python 3.10+): pre-registered public clients,
+Authorization Code with PKCE S256, opaque access tokens, rotating refresh tokens,
+resource discovery and account-bound revocation. The host owns login/consent UI.
+This module is not included in the published 0.7.2 package.
+
 `httpdis.auth_backend.LocalAuthService` supplies local account, opaque session and
 opaque API token behavior behind the provider contract. **The daemon must supply
 both a store and a password adapter.** No file path, database, credentials, accounts

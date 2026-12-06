@@ -17,7 +17,8 @@ from .authentication import (Identity, AuthenticationDenied, AuthenticationUnava
                              AuthenticationProvider)
 
 LOG = logging.getLogger(__name__)
-STORE_TABLES = frozenset(('accounts', 'sessions', 'tokens', 'attempts'))
+STORE_TABLES = frozenset(('accounts', 'sessions', 'tokens', 'attempts',
+                          'oauth_pending', 'oauth_codes', 'oauth_grants', 'oauth_tokens'))
 MAX_PASSWORD_BYTES = 1024
 MIN_PASSWORD_LENGTH = 12
 MAX_OPAQUE_LENGTH = 128
