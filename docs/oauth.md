@@ -1,9 +1,9 @@
-# OAuth provider (development)
+# OAuth provider
 
 `httpdis.oauth.OAuthServer` is an optional, reusable authorization server for
 pre-registered **public clients**, using Authorization Code with mandatory PKCE
-S256. It is development code, not included in the published HTTPdis 0.7.2 package.
-Install the development checkout with `pip install '.[auth,oauth]'` on Python
+S256. It is included starting with HTTPdis 0.8.0.
+Install it with `pip install 'httpdis[auth,oauth]>=0.8.0'` on Python
 3.10 or later. Existing HTTPdis imports and legacy interpreter support are unchanged.
 
 OAuthlib handles the OAuth protocol. HTTPdis supplies transactional storage and
