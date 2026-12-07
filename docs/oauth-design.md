@@ -28,10 +28,12 @@ limits are the host adapter's responsibility and require consumer integration te
 The normal unittest collection gate and modern installed-package CI exercise
 these tests. Legacy CI skips only this optional feature.
 
-Delivery status: development implementation; no version bump, registry release,
-image, demo or website deployment in this library change. Consumer integration
-must install the tested candidate before enabling OAuth. Stable publication and
-consumer minimum-version changes remain separate release steps.
+The provider was merged in #57 and is included in the 0.8.0 release sources.
+The release workflow verifies the distributions and publishes only after its
+checks pass. Registry publication is verified separately from a source merge.
+Consumer integration must install HTTPdis 0.8.0 or later before enabling OAuth.
+Applications own their images, demos and deployed consent flows; publishing the
+library does not deploy or enable OAuth in those consumers.
 
 References: [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749),
 [PKCE](https://www.rfc-editor.org/rfc/rfc7636),

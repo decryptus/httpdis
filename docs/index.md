@@ -10,6 +10,7 @@ Installation, configuration, public APIs and troubleshooting.
    :caption: User guide and reference
 
    oauth
+   release-0.8.0
    release-0.7.2
    release-0.7.1
    release-0.7.0
