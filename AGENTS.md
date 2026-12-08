@@ -274,3 +274,28 @@ Write every commit as `decryptus <decryptus@users.noreply.github.com>`, as both 
   copying English into a missing translation merely to pass CI is not a fix.
 - Projects without localized interfaces do not need artificial catalogs or CI
   jobs. Apply this policy when such an interface is introduced.
+
+## Shared-library release propagation
+
+- Owner decision, 8 December 2026: after a stable Sonicprobe, DWho or HTTPdis
+  release is actually available, include its dependent libraries and applications
+  in the delivery. Allowing the new version is not sufficient: raise maintained
+  minimum requirements or exact pins to the adopted release after compatibility
+  validation. Discover current consumers; do not rely on a fixed repository list.
+- Update all coupled requirements, extras, source commits, locks, archive hashes,
+  CI environments, maintained examples and documentation in each consumer PR.
+  Verify artifacts and tag identities; do not use moving branches or `latest`.
+- Preserve historical evidence and explicit old-version/rollback fixtures. Keep
+  independently qualified image profiles separate until their whole component
+  set is updated and tested. Explain every intentional exception in the PR.
+- Review existing PRs before creating another one. Reuse an in-progress update,
+  run collection guards and relevant installed/consumer tests, and merge only
+  after checks pass on the final head under the existing merge policy.
+- Follow published stable versions, not every upstream commit or candidate.
+  Preserve interpreter support and upper bounds; report incompatible updates.
+  A shared-library dependency cycle must not cause repeated version bumps or an
+  automatic publication cascade. New releases and deployments retain their
+  existing authorization and qualification requirements.
+- Record adopted versions, consumer PRs, validation and deferred publication in
+  the delivery report. The external scheduled follow-up is recovery for missed
+  propagation; these instructions alone are not an automated CI gate.
