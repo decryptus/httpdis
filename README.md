@@ -1,7 +1,8 @@
 # HTTPdis
 
 A small synchronous HTTP dispatcher for Python services: named and regex routes,
-JSON/form payloads, responses, static files and Basic authentication.
+JSON/form payloads, responses, static files, Basic authentication and optional
+token, browser-session and OAuth authentication.
 Used by [dwho](https://github.com/decryptus/dwho), Covenant and Auton.
 **HTTPdis is a reference to the TARDIS** in Doctor Who, matching the naming of
 Sonicprobe, dwho and Auton. This is independent software, not an official product.
@@ -24,6 +25,10 @@ compatible dependency versions. On Python 3.13+, `legacy-cgi` and `legacycrypt`
 replace removed standard-library APIs while preserving multipart and password-file
 interfaces. Static MIME detection requires libmagic. See the CI matrix for actual
 tested interpreters and the tests for the covered behaviors.
+
+Optional extras, Python 3.10+ only: `httpdis[auth]` installs `argon2-cffi` for the
+Argon2id password adapter; `httpdis[oauth]` installs `oauthlib` for the OAuth
+provider (use `httpdis[auth,oauth]>=0.8.0`). The base package installs neither.
 
 ## Minimal JSON service
 
@@ -355,7 +360,7 @@ not configure cookies, HTTPS, CSRF or CORS automatically.
 Browser sessions must not be exposed until those transport controls and the backend
 are implemented and tested together. Configure cross-origin API access separately on the intended routes.
 
-## Local authentication backend (development, optional)
+## OAuth provider (optional, 0.8.0+)
 
 An optional [OAuth provider](docs/oauth.md) is available since HTTPdis 0.8.0 as
 `httpdis.oauth` (`httpdis[oauth]`, Python 3.10+): pre-registered public clients,
@@ -363,6 +368,9 @@ Authorization Code with PKCE S256, opaque access tokens, rotating refresh tokens
 resource discovery and account-bound revocation. The host owns login/consent UI.
 Install `httpdis[auth,oauth]>=0.8.0` to use it; OAuth remains disabled until the
 host application explicitly configures its routes, clients and consent flow.
+It uses the same explicitly owned store as the local authentication backend below.
+
+## Local authentication backend (development, optional)
 
 `httpdis.auth_backend.LocalAuthService` supplies local account, opaque session and
 opaque API token behavior behind the provider contract. **The daemon must supply
