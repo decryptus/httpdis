@@ -158,7 +158,7 @@ man_pages = [
 #  dir menu entry, description, category)
 texinfo_documents = [
     (master_doc, 'httpdis', u'httpdis Documentation',
-     author, 'httpdis', 'One line description of project.',
+     author, 'httpdis', 'Small HTTP dispatcher for Python services, with routing, JSON/form handling, authentication and lifecycle hooks.',
      'Miscellaneous'),
 ]
 
