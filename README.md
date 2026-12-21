@@ -28,7 +28,7 @@ tested interpreters and the tests for the covered behaviors.
 
 Optional extras, Python 3.10+ only: `httpdis[auth]` installs `argon2-cffi` for the
 Argon2id password adapter; `httpdis[oauth]` installs `oauthlib` for the OAuth
-provider (use `httpdis[auth,oauth]>=0.8.0`). The base package installs neither.
+provider (use `httpdis[auth,oauth]>=0.8.1`). The base package installs neither.
 
 ## Minimal JSON service
 
@@ -366,7 +366,7 @@ An optional [OAuth provider](docs/oauth.md) is available since HTTPdis 0.8.0 as
 `httpdis.oauth` (`httpdis[oauth]`, Python 3.10+): pre-registered public clients,
 Authorization Code with PKCE S256, opaque access tokens, rotating refresh tokens,
 resource discovery and account-bound revocation. The host owns login/consent UI.
-Install `httpdis[auth,oauth]>=0.8.0` to use it; OAuth remains disabled until the
+Install `httpdis[auth,oauth]>=0.8.1` to use it; OAuth remains disabled until the
 host application explicitly configures its routes, clients and consent flow.
 It uses the same explicitly owned store as the local authentication backend below.
 
