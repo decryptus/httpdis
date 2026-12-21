@@ -1,6 +1,6 @@
 ---
 name: httpdis
-description: httpdis
+description: Small HTTP dispatcher for Python services, with routing, JSON/form handling, authentication and lifecycle hooks.
 author: Adrien Delle Cave
 author_email: pypi@doowan.net
 copyright: '2022-2026 Adrien Delle Cave'
