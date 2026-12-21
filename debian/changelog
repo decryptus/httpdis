@@ -1,3 +1,11 @@
+python-httpdis (0.8.1) unstable; urgency=medium
+
+  * Require OAuthlib 4.0.1 for the optional OAuth provider (CVE-2026-49272,
+    PYSEC-2026-4114).
+  * Keep the base package and legacy interpreter support unchanged.
+
+ -- Adrien Delle Cave <pypi@doowan.net>  Mon, 21 Dec 2026 17:00:00 +0100
+
 python-httpdis (0.8.0) unstable; urgency=medium
 
   * Add optional OAuth Authorization Code with mandatory PKCE S256.
