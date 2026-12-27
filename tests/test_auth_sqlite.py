@@ -29,6 +29,20 @@ class SQLiteStoreTests(unittest.TestCase):
     def service(self, store=None):
         return LocalAuthService(store or self.store, FixturePasswords(), clock=lambda: 1000)
 
+    def test_one_operation_across_independent_store_handles(self):
+        from httpdis.auth_backend import Operation
+        service = self.service()
+        service.provision('worker', 'correct-password', ['run'])
+        operation = Operation('api', 'one', 'run', 'resource')
+        allow = lambda *_: True
+        grant = service.issue_operation_token('worker', operation, 30, allow)
+        other = SQLiteAuthStore(self.filename)
+        self.addCleanup(other.close)
+        identity = self.service(other).consume_operation_token(grant.secret, operation, allow)
+        self.assertEqual(identity.principal, 'worker')
+        with self.assertRaises(AuthenticationDenied):
+            service.consume_operation_token(grant.secret, operation, allow)
+
     def test_credentials_sessions_revocation_and_limits_survive_reopening(self):
         service = self.service()
         service.provision('alice', 'correct-password', ['read', 'run'])
