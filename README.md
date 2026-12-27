@@ -466,6 +466,33 @@ workers. HTTPdis does not open or close a caller-owned store.
 and tests. Its data is lost on restart, including accounts, tokens and rate limits;
 it provides **no restart durability or multi-process coordination**.
 
+### Single-use operation tokens (development)
+
+Use a separate service principal per tenant. A trusted issuer first authenticates
+the calling workload. Build an `Operation(audience, tenant, scope, target)` from
+canonical identifiers, including the expected revision or immutable request
+digest in the target. Avoid personal data in identifiers.
+
+```python
+from httpdis.auth_backend import Operation
+
+# Both services derive the same identifiers from their own trusted context.
+operation = Operation("inventory", "tenant-7", "update", "asset-5/revision-9")
+grant = service.issue_operation_token(principal, operation, 60, authorize)
+# Send only the secret over a protected channel. Never log the grant.
+identity = service.consume_operation_token(grant.secret, operation, authorize)
+```
+
+The application supplies a fast local `authorize(identity, operation)` policy.
+It must return exactly `True` for a current grant to this target. It runs inside
+the store transaction, so avoid network I/O and nested store transactions.
+These tokens expire within 300 seconds. They use the existing account, scope,
+capacity, revision and revocation checks. They are separate from generic bearer
+tokens. Successful consumption is atomic and precedes the business operation.
+Recheck business preconditions and retain an application audit of the target,
+actor, request ID and outcome. A lost response requires reconciliation before
+issuing a new grant. Never retry a write solely because the token expired.
+
 ### Durable SQLite authentication
 
 Install `httpdis[auth]` (Sonicprobe >= 0.3.55) to use the existing AnySQL SQLite

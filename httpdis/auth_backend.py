@@ -25,6 +25,8 @@ MAX_OPAQUE_LENGTH = 128
 DEFAULT_SESSION_TTL = 28800
 DEFAULT_IDLE_TTL = 1800
 MAX_TOKEN_TTL = 2592000
+MAX_OPERATION_TTL = 300
+_OPERATION_PREFIX = 'operation:'
 DEFAULT_CAPACITY = 4096
 ATTEMPT_WINDOW = 60
 ACCOUNT_ATTEMPTS = 5
@@ -69,6 +71,17 @@ class TokenGrant(namedtuple('_TokenGrant', 'secret credential_id expires_at')):
 
     def __repr__(self):
         return 'TokenGrant(<redacted>)'
+
+
+class Operation(namedtuple('_Operation', 'audience tenant scope target')):
+    """Canonical server-selected identifiers. Include a revision in mutable targets."""
+    __slots__ = ()
+
+    def __new__(cls, audience, tenant, scope, target):
+        # Reuse the identity contract for bounded, non-empty text fields.
+        for name in (audience, tenant, scope, target):
+            Identity(name, 'operation', (name,))
+        return super(Operation, cls).__new__(cls, audience, tenant, scope, target)
 
 
 class MemoryAuthStore(object):
@@ -260,6 +273,56 @@ class LocalAuthService(object):
                                   'scopes': tuple(identity.scopes), 'expires': now + ttl})
         self._event('token.issued', principal)
         return TokenGrant(secret, key, now + ttl)
+
+    def issue_operation_token(self, principal, operation, ttl, authorize):
+        """Trusted issuance only. The application must verify the caller first."""
+        if type(operation) is not Operation or not callable(authorize):
+            raise ValueError('operation and authorization policy required')
+        operation = Operation(*operation)
+        ttl = _positive(ttl, MAX_OPERATION_TTL)
+        identity = Identity(principal, 'operation', (operation.scope,))
+        secret = _opaque()
+        # Older generic bearer readers look up bare digests only.
+        key = _OPERATION_PREFIX + _digest(secret)
+        with self.store.transaction() as tx:
+            account = tx.get('accounts', principal)
+            if (not account or not account['enabled'] or operation.scope not in account['scopes']
+                    or authorize(identity, operation) is not True):
+                raise AuthenticationDenied()
+            now = self.clock()
+            self._purge(tx, now)
+            self._space(tx, 'tokens')
+            tx.put('tokens', key, {'principal': principal, 'revision': account['revision'],
+                                   'scopes': (operation.scope,), 'operation': tuple(operation),
+                                   'expires': now + ttl})
+        self._event('operation.issued', principal)
+        return TokenGrant(secret, key, now + ttl)
+
+    def consume_operation_token(self, secret, operation, authorize):
+        """Consume once before returning an identity. Never grants generic bearer access."""
+        if type(operation) is not Operation or not callable(authorize):
+            raise ValueError('operation and authorization policy required')
+        operation = Operation(*operation)
+        try:
+            key = _OPERATION_PREFIX + _digest(secret)
+            with self.store.transaction() as tx:
+                record = tx.get('tokens', key)
+                if (not record or record['expires'] <= self.clock()
+                        or tuple(record.get('operation', ())) != operation):
+                    raise AuthenticationDenied()
+                principal = record['principal']
+                account = tx.get('accounts', principal)
+                identity = Identity(principal, 'operation', (operation.scope,))
+                if (not account or not account['enabled'] or account['revision'] != record['revision']
+                        or operation.scope not in account['scopes'] or operation.scope not in record['scopes']
+                        or authorize(identity, operation) is not True or record['expires'] <= self.clock()):
+                    raise AuthenticationDenied()
+                tx.delete('tokens', key)
+        except AuthenticationDenied:
+            self._event('operation.denied')
+            raise
+        self._event('operation.consumed', principal)
+        return identity
 
     def revoke_token(self, credential_id):
         with self.store.transaction() as tx:
