@@ -32,6 +32,78 @@ class BackendTests(unittest.TestCase):
                                          session_ttl=100, idle_ttl=20)
         self.service.provision('alice', 'correct-password', ['read', 'run'])
 
+    def test_operation_binding_and_separation(self):
+        allowed = lambda user, op: user.principal == 'alice' and op.tenant == 'one'
+        op = b.Operation('service', 'one', 'run', 'target/1')
+        issue = self.service.issue_operation_token
+        use = self.service.consume_operation_token
+        grant = issue('alice', op, 30, allowed)
+        self.assertNotIn(grant.secret, repr(grant))
+        with self.store.transaction() as tx:
+            self.assertNotIn(grant.secret, repr(tx.items('tokens')))
+        with self.assertRaises(AuthenticationDenied):
+            self.service.authenticate_token(grant.secret)
+        normal = self.service.issue_token('alice', ['run'], 60)
+        with self.assertRaises(AuthenticationDenied):
+            use(normal.secret, op, allowed)
+        for other in (op._replace(tenant='two'), op._replace(audience='other'),
+                      op._replace(target='target/2'), op._replace(scope='read')):
+            with self.assertRaises(AuthenticationDenied):
+                use(grant.secret, other, allowed)
+        with self.assertRaises(AuthenticationDenied):
+            use(grant.secret, op, lambda *_: False)
+        identity = use(grant.secret, op, allowed)
+        self.assertEqual(identity.scopes, frozenset(['run']))
+        with self.assertRaises(AuthenticationDenied):
+            use(grant.secret, op, allowed)
+        self.assertNotIn(grant.secret, repr(self.events))
+
+    def test_operation_policy_expiry_and_revocation(self):
+        op = b.Operation('service', 'one', 'run', 'resource')
+        allowed = lambda *_: True
+        issue = self.service.issue_operation_token
+        use = self.service.consume_operation_token
+        for ttl in (True, 0, 301, float('nan')):
+            with self.assertRaises(ValueError):
+                issue('alice', op, ttl, allowed)
+        with self.assertRaises(ValueError):
+            b.Operation('service', '', 'run', 'resource')
+        with self.assertRaises(AuthenticationDenied):
+            issue('alice', op, 30, lambda *_: False)
+        with self.assertRaises(AuthenticationDenied):
+            issue('alice', op._replace(scope='admin'), 30, allowed)
+        grant = issue('alice', op, 10, allowed)
+        self.now += 10
+        with self.assertRaises(AuthenticationDenied):
+            use(grant.secret, op, allowed)
+        grant = issue('alice', op, 30, allowed)
+        self.service.revoke_token(grant.credential_id)
+        with self.assertRaises(AuthenticationDenied):
+            use(grant.secret, op, allowed)
+        grant = issue('alice', op, 30, allowed)
+        self.service.disable('alice')
+        with self.assertRaises(AuthenticationDenied):
+            use(grant.secret, op, allowed)
+
+    def test_concurrent_operation_consumption(self):
+        op = b.Operation('service', 'one', 'run', 'resource')
+        policy = lambda *_: True
+        grant = self.service.issue_operation_token('alice', op, 60, policy)
+        outcomes = []
+
+        def use():
+            try:
+                self.service.consume_operation_token(grant.secret, op, policy)
+                outcomes.append('ok')
+            except AuthenticationDenied:
+                outcomes.append('denied')
+        threads = [threading.Thread(target=use) for _ in range(6)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(sorted(outcomes), ['denied'] * 5 + ['ok'])
+
     def test_session_idle_absolute_expiry_and_csrf(self):
         grant = self.service.login('alice', 'correct-password', '127.0.0.1')
         self.assertNotIn(grant.secret, repr(grant))
