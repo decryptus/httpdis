@@ -75,3 +75,78 @@ test('transport abort on deadline, even for writes',async()=>{
   }),5);
   await assert.rejects(c.post('list',{},identity),{code:'transport_unknown'});
 });
+
+test('GET uses fixed routes and omits body and write-only headers', async () => {
+  const calls = [];
+  const c = createClient(origin, routes, async (url, init) => {
+    calls.push({url, init});
+    return response(204, assert.fail);
+  });
+  c.setSession({kind:'cookie', csrf:'marker'});
+  assert.equal(await c.get('list', identity), undefined);
+  assert.equal(calls[0].url, origin + routes.list);
+  const {method, body, credentials, headers} = calls[0].init;
+  assert.deepEqual([method, body, credentials, headers],
+    ['GET', undefined, 'same-origin', {Accept:'application/json'}]);
+  await assert.rejects(c.get('other', identity), /invalid_route/);
+});
+
+test('cancelling one request leaves its session and later requests intact', async () => {
+  const calls = [];
+  let finish;
+  const c = createClient(origin, routes, async (_, init) => {
+    calls.push(init);
+    if (calls.length === 1) return new Promise(resolve => {finish = resolve});
+    return response();
+  });
+  c.setSession({kind:'bearer', token:'opaque'});
+  const controller = new AbortController();
+  const first = c.post('list', {}, assert.fail, controller.signal);
+  controller.abort();
+  await assert.rejects(first, {code:'cancelled'});
+  assert.ok(calls[0].signal.aborted);
+  await assert.rejects(c.get('list', identity, controller.signal), {code:'cancelled'});
+  finish(response(401));
+  await c.get('list', identity);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].headers.Authorization, 'Bearer opaque');
+});
+
+test('deadlines cover unresponsive transport, JSON and application decoding', async () => {
+  const never = () => new Promise(() => {});
+  for (const [transport, decode] of [[never, identity],
+    [async () => response(200, never), identity], [async () => response(), never]]) {
+    const c = createClient(origin, routes, transport, 5);
+    await assert.rejects(c.get('list', decode), {code:'transport_unknown'});
+  }
+});
+
+test('a 401 invalidates other pending calls, even with a stalled adapter', async () => {
+  let first = true;
+  const c = createClient(origin, routes, async () => {
+    if (!first) return response(401);
+    first = false;
+    return new Promise(() => {});
+  });
+  const waiting = c.get('list', identity);
+  await assert.rejects(c.post('list', {}, identity), {code:'unauthorized'});
+  await assert.rejects(waiting, {code:'stale_session'});
+});
+
+test('invalid status and session changes during serialization fail closed', async () => {
+  let count = 0;
+  const c = createClient(origin, routes, async () => { count++; return response(NaN); });
+  await assert.rejects(c.get('list', identity), {code:'transport_unknown'});
+  await assert.rejects(c.post('list', {toJSON(){c.clear(); return {}}}, identity),
+    {code:'stale_session'});
+  assert.equal(count, 1);
+});
+
+test('synchronous transport cancellation and failure report one stable error', async () => {
+  const controller = new AbortController();
+  const c = createClient(origin, routes, () => {
+    controller.abort();
+    throw new Error('private');
+  });
+  await assert.rejects(c.get('list', identity, controller.signal), {code:'cancelled'});
+});
