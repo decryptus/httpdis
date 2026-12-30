@@ -585,3 +585,16 @@ This adapter supplies no HTML UI, proxy configuration, TOTP or SSO.
 The [TypeScript client](https://github.com/decryptus/httpdis/tree/master/typescript)
 provides named JSON routes, isolated cookie or bearer sessions, cancellation
 and typed response decoding. It is available from source for development.
+
+## Managing your own active sessions
+
+On a local authentication service, call `list_sessions(secret, csrf)` with
+the active session and its CSRF credential. The current session comes first.
+Each result exposes a separate management ID, a current flag, creation time,
+idle deadline and absolute expiry. Creation time can be absent on older records.
+
+To close another session, call `revoke_session(secret, csrf, session_id)`.
+Use `logout(secret)` for the current session. Unknown, expired, current and
+other accounts' target IDs all produce `AuthenticationDenied`. These operations
+require the existing authenticated transport and origin protections. No routes
+are automatically registered. They leave independent API tokens unchanged.

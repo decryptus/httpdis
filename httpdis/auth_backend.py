@@ -66,6 +66,9 @@ class SessionGrant(namedtuple('_SessionGrant', 'secret csrf expires_at identity'
         return 'SessionGrant(<redacted>)'
 
 
+SessionInfo = namedtuple('SessionInfo', 'session_id current created_at idle_until expires_at')
+
+
 class TokenGrant(namedtuple('_TokenGrant', 'secret credential_id expires_at')):
     __slots__ = ()
 
@@ -254,7 +257,7 @@ class LocalAuthService(object):
             self._space(tx, 'sessions')
             tx.put('sessions', _digest(secret), {'principal': principal, 'revision': account['revision'],
                 'scopes': account['scopes'], 'expires': now + self.session_ttl,
-                'idle': now + self.idle_ttl, 'csrf': _digest(csrf)})
+                'idle': now + self.idle_ttl, 'created': now, 'csrf': _digest(csrf)})
         self._event('login.succeeded', principal)
         return SessionGrant(secret, csrf, now + self.session_ttl, Identity(principal, 'session', account['scopes']))
 
@@ -334,23 +337,71 @@ class LocalAuthService(object):
             tx.delete('sessions', _digest(secret))
         self._event('session.revoked')
 
+    def _identity_in(self, tx, table, key, csrf, mutation):
+        now = self.clock()
+        self._purge(tx, now)
+        record = tx.get(table, key)
+        if record is None:
+            raise AuthenticationDenied()
+        account = tx.get('accounts', record['principal'])
+        if not account or not account['enabled'] or account['revision'] != record['revision']:
+            raise AuthenticationDenied()
+        if mutation and not hmac.compare_digest(record['csrf'].encode('ascii'), _digest(csrf).encode('ascii')):
+            raise AuthenticationDenied()
+        if table == 'sessions':
+            record['idle'] = min(now + self.idle_ttl, record['expires'])
+            tx.put(table, key, record)
+        scopes = set(record['scopes']).intersection(account['scopes'])
+        return Identity(record['principal'], 'session' if table == 'sessions' else 'token', scopes)
+
     def _resolve(self, table, secret, csrf=None, mutation=False):
-        now, key = self.clock(), _digest(secret)
+        key = _digest(secret)
         with self.store.transaction() as tx:
-            self._purge(tx, now)
-            record = tx.get(table, key)
-            if record is None:
+            return self._identity_in(tx, table, key, csrf, mutation)
+
+    def _own_sessions(self, tx, secret, csrf):
+        current = _digest(secret)
+        owner = self._identity_in(tx, 'sessions', current, csrf, True)
+        revision = tx.get('accounts', owner.principal)['revision']
+        rows = [(key, row) for key, row in tx.items('sessions')
+                if row['principal'] == owner.principal and row['revision'] == revision]
+        return owner.principal, current, rows
+
+    def list_sessions(self, secret, csrf):
+        """List only the caller's active sessions, without exposing storage keys."""
+        try:
+            with self.store.transaction() as tx:
+                principal, current, rows = self._own_sessions(tx, secret, csrf)
+                result = []
+                for key, row in rows:
+                    # Also supports records written before session management.
+                    if 'session_id' not in row:
+                        row['session_id'] = _opaque()
+                        tx.put('sessions', key, row)
+                    result.append(SessionInfo(row['session_id'], key == current,
+                                              row.get('created'), row['idle'], row['expires']))
+        except AuthenticationDenied:
+            self._event('session.list_denied')
+            raise
+        self._event('session.listed', principal)
+        return sorted(result, key=lambda item: (not item.current, item.session_id))
+
+    def revoke_session(self, secret, csrf, session_id):
+        """Revoke one other session atomically. Use logout for this session."""
+        try:
+            if (not isinstance(session_id, string_types) or not session_id or
+                    len(session_id) > MAX_OPAQUE_LENGTH):
                 raise AuthenticationDenied()
-            account = tx.get('accounts', record['principal'])
-            if not account or not account['enabled'] or account['revision'] != record['revision']:
-                raise AuthenticationDenied()
-            if mutation and not hmac.compare_digest(record['csrf'].encode('ascii'), _digest(csrf).encode('ascii')):
-                raise AuthenticationDenied()
-            if table == 'sessions':
-                record['idle'] = min(now + self.idle_ttl, record['expires'])
-                tx.put(table, key, record)
-            scopes = set(record['scopes']).intersection(account['scopes'])
-            return Identity(record['principal'], 'session' if table == 'sessions' else 'token', scopes)
+            with self.store.transaction() as tx:
+                principal, current, rows = self._own_sessions(tx, secret, csrf)
+                matches = [key for key, row in rows if row.get('session_id') == session_id]
+                if len(matches) != 1 or matches[0] == current:
+                    raise AuthenticationDenied()
+                tx.delete('sessions', matches[0])
+        except AuthenticationDenied:
+            self._event('session.revoke_denied')
+            raise
+        self._event('session.revoked', principal)
 
     def authenticate_token(self, secret):
         try:
