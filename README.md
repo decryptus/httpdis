@@ -579,3 +579,9 @@ This adapter supplies no HTML UI, proxy configuration, TOTP or SSO.
 
 - **Users:** installation, configuration, operation and API usage in this README and the user guide.
 - **Contributors:** [architecture, tests and development](https://github.com/decryptus/httpdis/blob/master/CONTRIBUTING.md).
+
+## TypeScript
+
+The [TypeScript client](https://github.com/decryptus/httpdis/tree/master/typescript)
+provides named JSON routes, isolated cookie or bearer sessions, cancellation
+and typed response decoding. It is available from source for development.
