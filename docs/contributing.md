@@ -50,3 +50,10 @@ of immediate propagation. Repository delivery must still record affected consume
 and any remaining publication work. Shared-library cycles must not generate an
 endless series of releases: batch dependency updates and retain the existing
 release/deployment authorization and qualification gates. Never rewrite a release.
+
+## Session management
+
+Keep identity verification, CSRF validation and revocation in one store
+transaction. Management IDs are independent of credentials and storage keys.
+The inventory supports older records without a schema migration. Exercise
+both the memory store and independent SQLite connections.
