@@ -6,7 +6,7 @@ export type Session =
 
 export type Transport = (url: string, init: RequestInit) =>
   Promise<Pick<Response, 'status' | 'json'>>;
-type Failure = 'unauthorized' | 'forbidden' | 'conflict' | 'limited' |
+export type Failure = 'cancelled' | 'unauthorized' | 'forbidden' | 'conflict' | 'limited' |
   'http_error' | 'transport_unknown' | 'invalid_response' | 'stale_session';
 
 export class ClientError extends Error {
@@ -56,57 +56,91 @@ export function createClient<K extends string>(
   function setSession(next: Session) {
     session = checked(next);
     revision++;
-    for (const controller of pending) controller.abort();
+    const previous = [...pending];
     pending.clear();
+    for (const controller of previous) controller.abort();
   }
 
-  async function post<T>(route: K, payload: unknown, decode: (raw: unknown) => T): Promise<T> {
+  async function request<T>(
+    method: 'GET' | 'POST', route: K, payload: unknown,
+    decode: (raw: unknown) => T, signal?: AbortSignal
+  ): Promise<Awaited<T>> {
     const url = paths.get(route);
     if (!url) throw new TypeError('invalid_route');
-    const body = JSON.stringify(payload);
-    if (!body) throw new TypeError('invalid_json');
-    const headers: Record<string,string> = {'Content-Type':'application/json', Accept:'application/json'};
-    if (session.kind === 'bearer') headers.Authorization = 'Bearer ' + session.token;
-    if (session.kind === 'cookie' && session.csrf) headers['X-CSRF-Token'] = session.csrf;
-    const credentials = session.kind === 'cookie' ? 'same-origin' : 'omit';
+    if (signal?.aborted) throw new ClientError('cancelled');
     const current = revision;
+    const headers: Record<string,string> = {Accept:'application/json'};
+    const credentials = session.kind === 'cookie' ? 'same-origin' : 'omit';
+    if (session.kind === 'bearer') headers.Authorization = 'Bearer ' + session.token;
     const controller = new AbortController();
-    pending.add(controller);
-    const timer = setTimeout(()=>controller.abort(), timeoutMs);
+    const init: RequestInit = {method, headers, credentials,
+      cache:'no-store', redirect:'error', signal:controller.signal};
+    if (method === 'POST') {
+      if (session.kind === 'cookie' && session.csrf) headers['X-CSRF-Token'] = session.csrf;
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(payload);
+      if (!init.body) throw new TypeError('invalid_json');
+    }
+
     function checkActive() {
       if (revision !== current) throw new ClientError('stale_session');
+      if (signal?.aborted) throw new ClientError('cancelled');
       if (controller.signal.aborted) throw new ClientError('transport_unknown');
     }
-    try {
-      let response: Awaited<ReturnType<Transport>>;
+    checkActive();
+    const abort = () => controller.abort();
+    const interrupted = new Promise<never>((_, reject) => {
+      controller.signal.addEventListener('abort', () => reject(new ClientError('transport_unknown')),
+        {once:true});
+    });
+    pending.add(controller);
+    signal?.addEventListener('abort', abort, {once:true});
+    const timer = setTimeout(abort, timeoutMs);
+    // Race every asynchronous boundary, including adapters that ignore cancellation.
+    async function wait<R>(operation: () => Promise<R>, failure: Failure, status?: number) {
       try {
-        response = await transport(url, {method:'POST', headers, body, credentials,
-          cache:'no-store', redirect:'error', signal:controller.signal});
+        const value = await Promise.race([interrupted, (async () => operation())()]);
+        checkActive();
+        return value;
       } catch {
         checkActive();
-        throw new ClientError('transport_unknown');
+        throw new ClientError(failure, status);
       }
+    }
+    try {
+      const response = await wait(() => transport(url, init), 'transport_unknown');
       checkActive();
       const status = response.status;
+      if (!Number.isInteger(status) || status < 100 || status > 599) {
+        throw new ClientError('transport_unknown');
+      }
       if (status < 200 || status >= 300) {
-        if (status === 401) setSession({kind:'anonymous'});
+        if (status === 401) {
+          pending.delete(controller);
+          setSession({kind:'anonymous'});
+        }
         throw new ClientError(STATUS.get(status) ?? 'http_error', status);
       }
-      try {
-        const raw: unknown = status === 204 ? undefined : await response.json();
-        checkActive();
-        const result = await decode(raw);
-        checkActive();
-        return result;
-      } catch {
-        checkActive();
-        throw new ClientError('invalid_response', status);
-      }
+      const raw: unknown = status === 204 ? undefined :
+        await wait(() => response.json(), 'invalid_response', status);
+      checkActive();
+      const result = await wait(async () => decode(raw), 'invalid_response', status);
+      checkActive();
+      return result;
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
       pending.delete(controller);
     }
   }
 
-  return {post, setSession, clear: () => setSession({kind:'anonymous'})};
+  function get<T>(route: K, decode: (raw: unknown) => T, signal?: AbortSignal) {
+    return request('GET', route, undefined, decode, signal);
+  }
+
+  function post<T>(route: K, payload: unknown, decode: (raw: unknown) => T, signal?: AbortSignal) {
+    return request('POST', route, payload, decode, signal);
+  }
+
+  return {get, post, setSession, clear: () => setSession({kind:'anonymous'})};
 }
