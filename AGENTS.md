@@ -69,7 +69,11 @@ See [the architecture review](docs/architecture-review-2026-09-27.md).
   legacy-interpreter execution or integration/system acceptance tests.
 
 Current project runner: `unittest` for `tests`. CI helper tests use
-`unittest` in `.github/tests`.
+`unittest` in `.github/tests`. The private TypeScript client in `typescript/`
+uses Node 22: `npm ci --ignore-scripts`, `npm test` (TypeScript build, then
+`node --test test/*.test.mjs`) and `node check-pack.mjs`, as in
+`.github/workflows/typescript.yml`. The Python collection guard does not
+cover these tests.
 
 ## Separate user and contributor documentation
 
