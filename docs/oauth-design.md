@@ -6,7 +6,7 @@ server. Sonicprobe's existing AnySQL adapter remains the SQLite dependency.
 Product permissions, login/consent UI, deployment client policy and Docker/MCP
 tools stay in consumers. No global routes or mutable OAuth state are introduced.
 
-The optional maintained OAuthlib 3.x dependency owns code/refresh protocol
+The optional maintained OAuthlib 4.x dependency owns code/refresh protocol
 validation, PKCE verification, standard responses and token generation dispatch.
 HTTPdis owns the storage callbacks. A fresh validator/server per operation holds
 the transaction; it is never shared between worker threads. Token entropy uses
@@ -31,7 +31,8 @@ these tests. Legacy CI skips only this optional feature.
 The provider was merged in #57 and is included in the 0.8.0 release sources.
 The release workflow verifies the distributions and publishes only after its
 checks pass. Registry publication is verified separately from a source merge.
-Consumer integration must install HTTPdis 0.8.0 or later before enabling OAuth.
+Consumer integration must install HTTPdis 0.8.1 or later before enabling OAuth
+(0.8.1 requires the OAuthlib release fixing CVE-2026-49272).
 Applications own their images, demos and deployed consent flows; publishing the
 library does not deploy or enable OAuth in those consumers.
 
