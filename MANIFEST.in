@@ -9,3 +9,4 @@ prune .github
 prune debian
 prune docker
 global-exclude __pycache__ *.py[cod]
+prune typescript

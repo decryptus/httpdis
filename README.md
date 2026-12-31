@@ -466,7 +466,7 @@ workers. HTTPdis does not open or close a caller-owned store.
 and tests. Its data is lost on restart, including accounts, tokens and rate limits;
 it provides **no restart durability or multi-process coordination**.
 
-### Single-use operation tokens (development)
+### Single-use operation tokens (0.8.2+)
 
 Use a separate service principal per tenant. A trusted issuer first authenticates
 the calling workload. Build an `Operation(audience, tenant, scope, target)` from
@@ -579,3 +579,24 @@ This adapter supplies no HTML UI, proxy configuration, TOTP or SSO.
 
 - **Users:** installation, configuration, operation and API usage in this README and the user guide.
 - **Contributors:** [architecture, tests and development](https://github.com/decryptus/httpdis/blob/master/CONTRIBUTING.md).
+
+## TypeScript
+
+The [TypeScript client](https://github.com/decryptus/httpdis/tree/master/typescript)
+provides named JSON routes, isolated cookie or bearer sessions, cancellation
+and typed response decoding. It is available from source for development.
+
+## Managing your own active sessions
+
+Available in [HTTPdis 0.8.2](docs/release-0.8.2.md) and later.
+
+On a local authentication service, call `list_sessions(secret, csrf)` with
+the active session and its CSRF credential. The current session comes first.
+Each result exposes a separate management ID, a current flag, creation time,
+idle deadline and absolute expiry. Creation time can be absent on older records.
+
+To close another session, call `revoke_session(secret, csrf, session_id)`.
+Use `logout(secret)` for the current session. Unknown, expired, current and
+other accounts' target IDs all produce `AuthenticationDenied`. These operations
+require the existing authenticated transport and origin protections. No routes
+are automatically registered. They leave independent API tokens unchanged.

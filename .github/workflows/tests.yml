@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: decryptus/dwho
-          ref: b9e46064ff87a8910a1f7450498c2c5fe4083c73
+          ref: 8dcbe76489ed0182ac28bf3b5381b7f26f36099f
           path: consumers/dwho
           persist-credentials: false
       - uses: actions/checkout@v7
@@ -111,7 +111,7 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: requirements.txt
-      - run: python -m pip install '.[auth,oauth]' "sonicprobe==0.3.68" "dwho==0.3.61" mock
+      - run: python -m pip install '.[auth,oauth]' "sonicprobe==0.3.68" "dwho==0.3.71" mock
       - name: Test the installed package outside the checkout
         env:
           HTTPDIS_REQUIRE_ARGON2: '1'
